@@ -1,0 +1,50 @@
+# ---- 打包产物 / 二进制 ----
+*.exe
+*.zip
+*.7z
+*.msi
+*.pyd
+*.dll
+!build/assets/*.ico
+!extension/**/*.js
+
+# PyInstaller 构建目录与中间产物
+build/dist*/
+build/work*/
+build/*.spec
+build/__pycache__/
+__pycache__/
+*.py[cod]
+*.manifest
+
+# 引擎（第三方二进制，体积大且各自遵循独立许可证，不进仓库）
+build/engine/
+build/dist2/
+build/dist_gui*/
+engine/
+
+# 便携版成品目录
+便携版/
+
+# 打包好的源码版
+Mistery下载器-源码版/
+
+# 运行时数据与个人记录（不能公开）
+history.json
+settings.json
+schedule.json
+*.log
+rename_rollback_*.csv
+
+# 个人脚本（含本机下载目录与个人歌曲映射表，不公开）
+rename_misterydl.py
+
+# WorkBuddy 自己的工作记忆目录
+.workbuddy/
+
+# 临时文件
+~$*
+*.bmp
+Thumbs.db
+desktop.ini
+.DS_Store

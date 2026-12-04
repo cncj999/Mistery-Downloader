@@ -1,0 +1,81 @@
+NOTICE · 第三方开源项目引用与许可
+================================
+
+Mistery Downloader 是一个**界面封装**工具：它不自行实现任何下载、解析或
+转码能力，所有核心能力均由下列成熟开源项目提供。本项目在此对其作者与
+贡献者表示诚挚感谢，并完整保留其版权声明与原始许可条款。
+
+---------------------------------------------------------------------------
+1. yt-dlp
+---------------------------------------------------------------------------
+用途        : 流媒体站点解析、最高画质选择、音视频合并、字幕与元数据下载
+项目主页    : https://github.com/yt-dlp/yt-dlp
+许可证      : The Unlicense (Public Domain) — https://unlicense.org/
+版权声明    : Copyright (c) 2016, 2023 YouTube Inc. and yt-dlp contributors
+说明        : Unlicense 属于公有领域 dedication，允许自由使用、修改与分发，
+              包括商业用途。本项目的非商业限制不适用于 yt-dlp 本身。
+
+---------------------------------------------------------------------------
+2. FFmpeg
+---------------------------------------------------------------------------
+用途        : 音视频合并、转码（提取音频为 MP3 / FLAC）、格式转换
+项目主页    : https://ffmpeg.org/  ·  https://git.ffmpeg.org/ffmpeg
+许可证      : 取决于构建配置，通常为 LGPL-2.1-or-later 或 GPL-2.0-or-later
+              - LGPL 2.1+: https://www.gnu.org/licenses/lgpl-2.1.html
+              - GPL 2.0  : https://www.gnu.org/licenses/gpl-2.0.html
+版权声明    : Copyright (c) 2000-2024 the FFmpeg developers
+说明        : 官方提供的 Windows 构建（如 gyan.dev / BtbN 发布版）多为
+              LGPL 或 GPL 构建，分发时必须附带其对应的许可文本。
+
+---------------------------------------------------------------------------
+3. aria2
+---------------------------------------------------------------------------
+用途        : 普通直链多线程分段下载、BT / 磁力链接下载
+项目主页    : https://github.com/aria2/aria2
+许可证      : MIT License
+              https://github.com/aria2/aria2/blob/master/COPYING
+版权声明    : Copyright (c) 2006, 2007, Dan Kogai, Luke Ma and contributors
+说明        : MIT 许可允许商业使用；本项目的非商业限制不适用于 aria2 本身。
+
+---------------------------------------------------------------------------
+4. PyInstaller
+---------------------------------------------------------------------------
+用途        : 将 Python 程序打包为免安装的 Windows 可执行文件
+项目主页    : https://pyinstaller.org/  ·  https://github.com/pyinstaller/pyinstaller
+许可证      : GPL-2.0-or-later，并带有 bootloader 例外条款
+              - GPL 2.0      : https://www.gnu.org/licenses/gpl-2.0.html
+              - Bootloader 例外: https://pyinstaller.org/en/stable/license.html
+版权声明    : Copyright (c) 2005-2024, PyInstaller Development Team
+说明        : 打包产物的 bootloader 适用例外条款，允许与任意许可的程序
+              一同分发，但需保留 PyInstaller 的版权与许可声明。
+
+---------------------------------------------------------------------------
+5. Python 与 Tkinter / Tcl-Tk
+---------------------------------------------------------------------------
+用途        : 运行时、图形界面（tkinter 为 Python 标准库内置）
+项目主页    : https://www.python.org/  ·  https://www.tcl.tk/
+许可证      : Python Software Foundation License (PSF) / BSD-like
+              - PSF License: https://docs.python.org/3/license.html
+              - Tcl/Tk      : https://www.tcl.tk/about/license.html
+版权声明    : Copyright (c) 2001-2024 Python Software Foundation
+              Tcl/Tk: Copyright (c) 1987-2024 The Regents of the University of California
+
+---------------------------------------------------------------------------
+6. 浏览器扩展（extension/ 目录）
+---------------------------------------------------------------------------
+说明        : extension/ 目录下的代码由本项目作者编写，随本项目一同以非商业
+              许可发布。扩展仅在用户本机浏览器与本机下载器之间转发当前页面的
+              URL / Cookie / Referer / UA，不向任何第三方服务器上报数据。
+
+---------------------------------------------------------------------------
+关于分发二进制的说明
+---------------------------------------------------------------------------
+本仓库**不包含**任何第三方二进制文件（ffmpeg.exe / aria2c.exe / yt-dlp.exe）。
+请使用 build/fetch_engines.py 或各自官方渠道获取，并遵守其各自的许可条款。
+仓库根目录的 build/engine/ 目录已被 .gitignore 排除，仅供本地构建使用。
+
+---------------------------------------------------------------------------
+商标
+---------------------------------------------------------------------------
+所有产品名称、商标与品牌归各自权利人所有。本项目与上述项目不存在任何
+从属、授权或背书关系。

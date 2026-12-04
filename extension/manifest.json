@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Mistery Downloader 接管",
+  "version": "1.0",
+  "description": "把浏览器的下载交给本机 Mistery Downloader（yt-dlp + aria2c 双引擎）",
+  "permissions": [
+    "contextMenus",
+    "storage",
+    "downloads",
+    "cookies",
+    "activeTab",
+    "scripting"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Mistery Downloader"
+  }
+}

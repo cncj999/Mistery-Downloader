@@ -1,0 +1,67 @@
+Mistery Downloader 非商业使用许可
+Mistery Downloader Non-Commercial License
+=========================================
+
+版权声明 / Copyright
+--------------------
+Copyright (c) 2026 Mistery Downloader contributors
+
+本许可只适用于本仓库中由项目作者编写的部分（见下文「许可范围」）。
+第三方组件不受本许可约束，它们各自适用其原始许可证。
+
+许可范围 / Scope
+----------------
+适用文件（"本项目代码"）：
+    ytdl_gui.py
+    launcher.py
+    edge_takeover.py
+    idm_lite.py
+    rename_misterydl.py
+    extension/
+    build/  (不含 third_party/ 与 assets 内的第三方二进制)
+    tests/
+    docs/
+    README.md / LICENSE / NOTICE / requirements.txt
+
+不适用文件：yt-dlp、FFmpeg、aria2、PyInstaller、Python、Tk 等第三方组件，
+它们保留各自原始许可证（见 NOTICE）。
+
+条款 / Terms
+------------
+在遵守本许可的前提下，授予你一份非独占的、免版税的、不可转让的许可，
+以复制、使用、修改和分发本项目代码，用于**非商业用途**。
+
+1. 保留本许可与版权声明的完整副本。
+2. 在你分发本项目代码或其衍生作品时，在显著位置注明：
+   - 原项目出处与作者
+   - 你所做的修改
+   - 本项目仅限非商业用途
+3. 不得将本项目代码或其衍生作品用于任何商业目的，包括但不限于：
+   - 销售、出租、出借、订阅制分发
+   - 嵌入收费产品或商业服务
+   - 作为商业软件的一部分（无论是否修改）
+   - 任何以直接或间接方式获取商业利益为目的的使用
+4. 不得使用本项目作者或贡献者的名义为衍生作品背书或推广。
+5. 本许可不授予任何商标、专利或其他知识产权许可。
+6. 本项目按「现状」提供，不附带任何明示或默示担保，
+   作者与贡献者不对使用本软件造成的任何损失承担责任。
+7. 若你希望用于商业用途，请先通过 GitHub Issue 联系作者取得书面授权。
+
+变更 / Changes
+--------------
+本许可仅在获得本项目作者明确书面同意的前提下才能变更。
+
+English summary (informative, the Chinese text above governs)
+-------------------------------------------------------------
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this project's own source code (as listed under "Scope"), to deal with it
+without restriction **for non-commercial purposes only**, including personal
+use, education, research, and non-commercial redistribution.
+
+The above grant does not include any commercial use. Selling, sublicensing,
+charging for, or embedding this code in any product or service that is
+commercial in nature is not permitted without prior written authorization.
+
+Third-party components (yt-dlp, FFmpeg, aria2, PyInstaller, Python, Tk, etc.)
+are NOT covered by this license and remain under their own respective licenses,
+some of which do permit commercial use. See NOTICE for details.

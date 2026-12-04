@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  :root { color-scheme: light; }
+  body {
+    margin: 0; padding: 14px 16px 16px; width: 268px;
+    font-family: "Microsoft YaHei UI", system-ui, sans-serif;
+    font-size: 13px; color: #1f2937; background: #ffffff;
+  }
+  h1 { font-size: 14px; margin: 0 0 10px; font-weight: 700; }
+  #st { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
+  .dot.on { background: #15803d; }
+  .dot.off { background: #b91c1c; }
+  .muted { color: #6b7280; font-size: 12px; }
+  label.row {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 0; border-top: 1px solid #eef1f5;
+  }
+  button {
+    width: 100%; padding: 8px; margin-top: 6px; border: 0; border-radius: 6px;
+    background: #2563eb; color: #fff; font-size: 13px; cursor: pointer;
+    font-family: inherit;
+  }
+  button:hover { background: #1d4ed8; }
+  button.ghost { background: #eef1f5; color: #1f2937; }
+  button.ghost:hover { background: #e2e8f0; }
+  #msg { margin-top: 8px; font-size: 12px; color: #6b7280; min-height: 16px; }
+</style>
+</head>
+<body>
+  <h1>Mistery Downloader</h1>
+  <div id="st"><span class="dot" id="dot"></span><span id="txt" class="muted">检测中…</span></div>
+
+  <label class="row">
+    <input type="checkbox" id="intercept">
+    <span>接管浏览器下载</span>
+  </label>
+  <div class="muted">勾选后,浏览器里点下载会自动转给本机下载器(多线程 + 带 Cookie)</div>
+
+  <button id="send">发送当前页面到下载器</button>
+  <button id="recheck" class="ghost">重新检测下载器</button>
+  <div id="msg"></div>
+
+<script src="popup.js"></script>
+</body>
+</html>
