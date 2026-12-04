@@ -37,6 +37,7 @@ from tkinter import ttk, filedialog, messagebox
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+APP_VERSION = "3.0.1"
 APP_TITLE = "Mistery Downloader  ·  yt-dlp + aria2c 双引擎"
 PY = sys.executable
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
@@ -549,8 +550,8 @@ class App:
         head.pack(fill="x", padx=14, pady=(12, 6))
         tk.Label(head, text="Mistery Downloader", bg=BG, fg=TEXT,
                  font=FONT_T).pack(side="left")
-        tk.Label(head, text="  yt-dlp 引擎 · 音视频批量归档", bg=BG, fg=MUTED,
-                 font=FONT).pack(side="left", pady=(6, 0))
+        tk.Label(head, text="  yt-dlp 引擎 · 音视频批量归档  v" + APP_VERSION,
+                 bg=BG, fg=MUTED, font=FONT).pack(side="left", pady=(6, 0))
         self.lbl_take = tk.Label(head, text="接管 关", bg=BG, fg=MUTED, font=FONT)
         self.lbl_take.pack(side="right", padx=(0, 14))
         eng = "yt-dlp {}   aria2c {}   ffmpeg {}".format(

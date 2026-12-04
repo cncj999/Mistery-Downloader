@@ -7,6 +7,8 @@
 [![License: 非商业](https://img.shields.io/badge/license-%E9%9D%9E%E5%95%86%E4%B8%9A-orange.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/platform-Windows-lightgrey.svg)](https://learn.microsoft.com/zh-cn/windows/)
+[![Version](https://img.shields.io/badge/version-v3.0.1-blue.svg)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/portable-v3.0.1-green.svg)](https://github.com/cncj999/Mistery-Downloader/releases/latest)
 
 一个用 tkinter 写的、带完整任务队列和浏览器接管的图形化下载器。
 界面语言中文，双击即用；引擎全部是成熟的开源项目（见下方[致谢](#致谢--引用的开源项目)）。
@@ -26,6 +28,7 @@
 - [打包便携版](#打包便携版)
 - [引用的开源项目](#致谢--引用的开源项目)
 - [非商业化声明](#非商业化声明)
+- [更新日志](#更新日志)
 - [目录结构](#目录结构)
 - [常见问题](#常见问题)
 - [免责声明](#免责声明)
@@ -140,11 +143,22 @@ python build/zip_portable.py            # 压成 zip
 
 ---
 
+## 更新日志
+
+完整记录见 [CHANGELOG.md](CHANGELOG.md)。
+
+| 版本 | 日期 | 要点 |
+|:---|:---|:---|
+| **v3.0.1** | 2026-12-05 | 新增 `APP_VERSION` 版本常量与界面版本显示；`build/fetch_engines.py` 一键准备引擎；`使用说明.txt` 改由 `docs/使用说明.md` 自动生成；新增 `build/gen_readme_txt.py`；修复便携包缺失 yt-dlp 引擎导致状态栏 `yt-dlp ✗` |
+| **v3.0.0** | 2026-12-05 | 首个公开版本：多任务队列、双引擎、浏览器接管、下载历史与防重复、定时任务、PyInstaller onedir 打包、进程内启动器（任务栏图标归属本 exe） |
+
+---
+
 ## 目录结构
 
 ```
 .
-├── ytdl_gui.py              # 主程序（全部 GUI 与下载逻辑，约 1900 行）
+├── ytdl_gui.py              # 主程序（全部 GUI 与下载逻辑，约 1800 行）
 ├── launcher.py              # 源码版启动器：进程内执行主程序，任务栏固定后显示自己的图标
 ├── edge_takeover.py         # 用 Edge 带接管启动（关掉 Edge 再带参数重启）
 ├── idm_lite.py              # 与 IDM 的联动辅助
@@ -153,10 +167,12 @@ python build/zip_portable.py            # 压成 zip
 │   ├── build_portable.py    # 便携版打包脚本
 │   ├── zip_portable.py      # 便携目录 → zip
 │   ├── fetch_engines.py     # 自动准备 ffmpeg / aria2c / yt-dlp
+│   ├── gen_readme_txt.py    # 由 docs/使用说明.md 生成随包的 使用说明.txt
 │   ├── ytdlp_entry.py       # yt-dlp 引擎入口（供 PyInstaller 打包）
 │   └── assets/              # 图标、随包说明
 ├── tests/                   # 离线自测（历史记录 / 歌单开关 / GUI 冒烟）
 ├── docs/                    # 详细使用说明与截图
+├── CHANGELOG.md             # 更新日志
 ├── 启动下载器.bat / .vbs    # 双击启动（.vbs 无黑框）
 └── 用Edge带接管启动.bat / .vbs
 ```
