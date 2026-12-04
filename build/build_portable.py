@@ -49,8 +49,15 @@ def assemble():
         shutil.copy2(os.path.join(BUILD, "engine", name),
                      os.path.join(port, "engine", name))
 
-    sync_dir(os.path.join(BUILD, "dist2", "yt-dlp"),
-             os.path.join(port, "engine", "ytdlp"))
+    # yt-dlp 引擎目录:优先用本次构建产物 dist2,没有就退回 build/engine/ytdlp。
+    # (dist2 常在清理时被删掉,主程序里的 _engine_dirs() 也认这个兜底路径)
+    ytdlp_src = os.path.join(BUILD, "dist2", "yt-dlp")
+    if not os.path.isdir(ytdlp_src):
+        ytdlp_src = os.path.join(BUILD, "engine", "ytdlp")
+        print("  (dist2/yt-dlp 不存在,改用 %s)" % ytdlp_src)
+    sync_dir(ytdlp_src, os.path.join(port, "engine", "ytdlp"))
+    if not os.path.isfile(os.path.join(port, "engine", "ytdlp", "yt-dlp.exe")):
+        sys.exit("缺少 yt-dlp 引擎,请先跑 build/fetch_engines.py")
 
     src_ext = os.path.join(BASE, "extension")
     if os.path.isdir(src_ext):
