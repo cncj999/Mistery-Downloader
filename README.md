@@ -53,9 +53,17 @@
 
 ## 效果截图
 
+主界面（**保存路径已做马赛克处理**，截图里不含任何本机信息）：
+
+![主界面](docs/screenshot-main.png)
+
 状态栏实时显示三个引擎的自检结果（全部为绿即表示环境就绪）：
 
 ![状态栏自检](docs/screenshot-status.png)
+
+> 截图由 `build/gen_full_shot.py` 自动生成：程序在本进程内构造界面、关闭接管与剪贴板监听、
+> 把路径替换成假值后再按 DWM 可见边界精确截取，最后对路径输入框做块状马赛克，
+> 落盘后还会自检 PNG 元数据与打码区域是否残留字形。
 
 ---
 
@@ -168,6 +176,7 @@ python build/zip_portable.py            # 压成 zip
 │   ├── zip_portable.py      # 便携目录 → zip
 │   ├── fetch_engines.py     # 自动准备 ffmpeg / aria2c / yt-dlp
 │   ├── gen_readme_txt.py    # 由 docs/使用说明.md 生成随包的 使用说明.txt
+│   ├── gen_full_shot.py     # 生成主界面截图（自动脱敏 + 马赛克）
 │   ├── ytdlp_entry.py       # yt-dlp 引擎入口（供 PyInstaller 打包）
 │   └── assets/              # 图标、随包说明
 ├── tests/                   # 离线自测（历史记录 / 歌单开关 / GUI 冒烟）
