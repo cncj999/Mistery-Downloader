@@ -7,6 +7,21 @@
 
 ---
 
+## v3.0.4 — 2026-12-29
+
+修复 B 站翻译页链接下载失败。
+
+### 修复
+
+- **链接规范化 `normalize_url()`**：Edge / 浏览器翻译会给 B 站地址插入 `/zh-Hans/`、`/zh-CN/` 等语言段（如 `bilibili.com/zh-Hans/video/BV...`），yt-dlp 的 BiliBili 提取器匹配不上，退化成通用提取器把整个网页当成 `html` 媒体格式，最终报 `The extracted extension ('html') is unusual and will be skipped for safety reasons`。现在在任务创建、批次去重、历史 key 三处统一剥离语言前缀，链接仍能走正确的 B 站提取器。
+- **B 站风控提示**：遇到 `412 / 403 / geo-restricted` 等错误时，日志追加 Cookie 引导（「Cookie」下拉选 `edge` / `chrome`，先关闭浏览器；或勾选「浏览器接管」）。
+
+### 测试
+
+- 新增 `tests/test_url.py`，覆盖语言前缀剥离、分 P 参数保留、非 B 站链接不变、历史 key 归一。
+
+---
+
 ## v3.0.3 — 2026-12-29
 
 界面标注版本号，并加入一键在线更新。

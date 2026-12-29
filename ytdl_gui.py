@@ -39,7 +39,7 @@ from tkinter import ttk, filedialog, messagebox
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-APP_VERSION = "3.0.3"
+APP_VERSION = "3.0.4"
 APP_TITLE = "Mistery Downloader  ·  yt-dlp + aria2c 双引擎"
 PY = sys.executable
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
@@ -690,9 +690,36 @@ _TRACK_PARAMS = {
 }
 
 
+def normalize_url(url):
+    """规范化链接:浏览器翻译会给 B 站链接插 /zh-Hans/ 等语言前缀。
+
+    例如 https://www.bilibili.com/zh-Hans/video/BVxxx/ 会让 yt-dlp 的
+    BiliBili 提取器匹配不上,退化成 generic 把整个网页当成 html 格式,
+    最终报 "extracted extension ('html') is unusual" 而失败。
+    这里统一去掉语言段,保证走正确的站点提取器。
+    """
+    s = (url or "").strip()
+    try:
+        from urllib.parse import urlsplit, urlunsplit
+        p = urlsplit(s)
+        if (p.hostname or "").lower() in (
+                "bilibili.com", "www.bilibili.com", "m.bilibili.com"):
+            segs = p.path.split("/")
+            lang = re.compile(r"^[a-z]{2}(?:-[A-Za-z]{2,4})?$")
+            while len(segs) > 2 and segs[1] and lang.match(segs[1]):
+                segs.pop(1)
+            path = "/".join(segs)
+            if not path.startswith("/"):
+                path = "/" + path
+            return urlunsplit((p.scheme, p.netloc, path, p.query, p.fragment))
+    except Exception:
+        pass
+    return s
+
+
 def hist_key(url):
     """把一条链接归一成历史 key(去掉跟踪参数/锚点/结尾斜杠)"""
-    s = (url or "").strip()
+    s = normalize_url(url)
     if not s:
         return ""
     low = s.lower()
@@ -739,8 +766,8 @@ class Task:
 
     def __init__(self, iid, url):
         self.iid = iid
-        self.url = url
-        self.title = url[:60]
+        self.url = normalize_url(url)
+        self.title = self.url[:60]
         self.total = 0
         self.done = 0
         self.speed = 0
@@ -1305,7 +1332,7 @@ class App:
         now = time.time()
         out = []
         for e in entries:
-            u = (e.get("url") or "").strip()
+            u = normalize_url(e.get("url"))
             if not u:
                 continue
             if now - self._recent.get(u, 0) < 8:
@@ -1493,6 +1520,10 @@ class App:
             self.msgq.put(("log", os.path.basename(t.path)))
         elif line.startswith("ERROR"):
             self.msgq.put(("log", line[:160]))
+            if "bilibili" in t.url.lower() and any(
+                    k in line for k in ("412", "403", "unusual", "geo-restricted", "deleted")):
+                self.msgq.put(("log", "提示: B 站触发风控或需登录，请在「Cookie」下拉选 edge / chrome"
+                                      "（先关闭浏览器），或勾选「浏览器接管」后重试"))
 
     def _parse_aria(self, t, line):
         # 完成结果表: gid |OK  |avg speed|path

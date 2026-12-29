@@ -7,8 +7,8 @@
 [![License: 非商业](https://img.shields.io/badge/license-%E9%9D%9E%E5%95%86%E4%B8%9A-orange.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/platform-Windows-lightgrey.svg)](https://learn.microsoft.com/zh-cn/windows/)
-[![Version](https://img.shields.io/badge/version-v3.0.3-blue.svg)](CHANGELOG.md)
-[![Release](https://img.shields.io/badge/portable-v3.0.3-green.svg)](https://github.com/cncj999/Mistery-Downloader/releases/latest)
+[![Version](https://img.shields.io/badge/version-v3.0.4-blue.svg)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/portable-v3.0.4-green.svg)](https://github.com/cncj999/Mistery-Downloader/releases/latest)
 
 一个用 tkinter 写的、带完整任务队列和浏览器接管的图形化下载器。
 界面语言中文，双击即用；引擎全部是成熟的开源项目（见下方[致谢](#致谢--引用的开源项目)）。
@@ -85,7 +85,7 @@ python ytdl_gui.py
 
 ### 方式二：便携版（普通用户）
 
-1. 下载解压 `Mistery下载器-便携版-v3.0.3.zip`
+1. 下载解压 `Mistery下载器-便携版-v3.0.4.zip`
 2. 双击 `Mistery下载器.exe`
 3. 免安装、免管理员、不写注册表、不改系统设置
 4. 以后有新版本时，标题栏【检查更新】会提示，点一下即可一键升级（设置与历史自动迁移）
@@ -159,6 +159,7 @@ python build/zip_portable.py            # 压成 zip
 
 | 版本 | 日期 | 要点 |
 |:---|:---|:---|
+| **v3.0.4** | 2026-12-29 | 自动剥离浏览器翻译给 B 站链接加的 `/zh-Hans/` 等语言前缀，修复「html 扩展名被跳过」报错；B 站风控时给出 Cookie 提示 |
 | **v3.0.3** | 2026-12-29 | 标题栏醒目版本号 + 在线检查更新与一键升级（解压到同级新目录、自动迁移配置与历史）；版本检查走免限流的 Release 跳转，启动静默检查可在界面关闭 |
 | **v3.0.2** | 2026-12-29 | 自动读取 Windows 系统代理覆盖失效的注入代理（修复 X / 流媒体 502）；aria2c 仅在确认 Schannel 证书吊销离线（80092013）时降级重试；签名直链按 `filename=` 提取真实文件名；新增主界面脱敏截图与生成脚本 |
 | **v3.0.1** | 2026-12-05 | 新增 `APP_VERSION` 版本常量与界面版本显示；`build/fetch_engines.py` 一键准备引擎；`使用说明.txt` 改由 `docs/使用说明.md` 自动生成；新增 `build/gen_readme_txt.py`；修复便携包缺失 yt-dlp 引擎导致状态栏 `yt-dlp ✗` |
@@ -183,7 +184,7 @@ python build/zip_portable.py            # 压成 zip
 │   ├── gen_full_shot.py     # 生成主界面截图（自动脱敏 + 马赛克）
 │   ├── ytdlp_entry.py       # yt-dlp 引擎入口（供 PyInstaller 打包）
 │   └── assets/              # 图标、随包说明
-├── tests/                   # 离线自测（历史记录 / 歌单开关 / GUI 冒烟 / 在线更新）
+├── tests/                   # 离线自测（历史记录 / 歌单开关 / GUI 冒烟 / 在线更新 / 链接规范化）
 ├── docs/                    # 详细使用说明与截图
 ├── CHANGELOG.md             # 更新日志
 ├── 启动下载器.bat / .vbs    # 双击启动（.vbs 无黑框）
