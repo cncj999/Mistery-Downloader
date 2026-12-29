@@ -259,15 +259,76 @@ def parse_size(s):
 
 
 def guess_filename(url):
-    """从 URL 猜一个安全文件名"""
-    from urllib.parse import urlparse, unquote
+    """从 URL 猜一个安全文件名。
+
+    带签名的直链(GitHub release / Azure Blob)路径末尾常是一串 UUID,
+    真实文件名藏在 query 的 response-content-disposition / rscd 里:
+        attachment; filename=magnitude-desktop-windows-x64-0.3.19.exe
+    优先取它,免得存成 fce5633e-... 这种看不出是什么的文件。
+    """
+    from urllib.parse import urlparse, unquote, parse_qs
+    name = ""
     try:
         p = urlparse(url)
-        name = os.path.basename(unquote(p.path)) or "download.bin"
+        qs = parse_qs(p.query, keep_blank_values=True)
+        for key in ("response-content-disposition", "rscd", "content-disposition"):
+            for val in qs.get(key, ()):
+                m = re.search(r"filename\*?=(?:UTF-8'')?([^;]+)",
+                              unquote(val), re.I)
+                if m:
+                    cand = unquote(m.group(1)).strip().strip('"')
+                    if cand:
+                        name = cand
+                        break
+            if name:
+                break
+        if not name:
+            name = os.path.basename(unquote(p.path)) or "download.bin"
     except Exception:
         name = "download.bin"
     name = re.sub(r'[\\/:*?"<>|]', "_", name).strip(" .")
     return name or "download.bin"
+
+
+def system_proxy():
+    """读 Windows 系统代理,返回 'http://host:port' 或 None。
+
+    某些启动器会往进程环境注入临时 HTTPS_PROXY,端口经常失效(对 X / GitHub
+    返回 502 Bad Gateway),而浏览器实际走的是系统代理。子进程优先用系统代理,
+    避免"浏览器能打开、下载器死活连不上"。
+    """
+    if os.name != "nt":
+        return None
+    try:
+        import winreg
+        k = winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion\Internet Settings")
+        enable = winreg.QueryValueEx(k, "ProxyEnable")[0]
+        server = winreg.QueryValueEx(k, "ProxyServer")[0]
+        if not enable or not server:
+            return None
+        # 可能是 "127.0.0.1:10808" 或 "http=...;https=..."
+        if "=" in server:
+            parts = dict(p.split("=", 1) for p in server.split(";") if "=" in p)
+            server = parts.get("https") or parts.get("http") or ""
+        if not server:
+            return None
+        if "://" not in server:
+            server = "http://" + server
+        return server
+    except Exception:
+        return None
+
+
+def is_revocation_error(line):
+    """Windows Schannel 吊销服务器离线:CRYPT_E_REVOCATION_OFFLINE / 80092013。
+
+    症状是点开始下载后进度一直 0B,几秒后任务直接失败 —— 看着像"没反应"。
+    curl 用 --ssl-no-revoke、git 用 http.schannelCheckRevoke=false 绕的就是它。
+    """
+    return ("80092013" in line or "REVOCATION_OFFLINE" in line.upper()
+            or "吊销" in line)
 
 
 def nice_title(url):
@@ -488,6 +549,8 @@ class App:
         self._clip_last = ""
         self._clip_self = ""
         self._recent = {}        # url -> 时间戳,防扩展+剪贴板重复投递
+        self._aria_no_cert = False  # Schannel 吊销离线时降级:后续任务不再每条都失败一遍
+        self._proxy_logged = False
         self._hist_lock = threading.Lock()  # 多线程完成后写 history.json
         self._server = None
         self._port = 0
@@ -861,6 +924,8 @@ class App:
         cmd = [ARIA2,
                # 不带浏览器 UA 会被很多站点直接 403(IDM 靠的就是伪装 UA)
                "--user-agent", (t.ua or UA),
+               # Windows Schannel 吊销服务器离线时全局降级一次(只在确认过该错误后)
+               *((["--check-certificate=false"]) if self._aria_no_cert else []),
                "--enable-color=false",
                "--max-tries=5", "--retry-wait=2",
                "--console-log-level=warn",
@@ -1056,6 +1121,18 @@ class App:
         except Exception:
             pass
 
+    def _child_env(self):
+        """给 yt-dlp / aria2c 子进程用的环境:系统代理可用时覆盖失效的注入代理。"""
+        env = os.environ.copy()
+        px = system_proxy()
+        if px and env.get("HTTPS_PROXY") != px:
+            for k in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
+                env[k] = px
+            if not self._proxy_logged:
+                self._proxy_logged = True
+                self.msgq.put(("log", "使用系统代理 " + px + "（已忽略失效的环境代理）"))
+        return env
+
     def _run_one(self, t, outdir):
         """单个任务:选引擎 -> 起进程 -> 解析输出 -> 判定结果"""
         if self.stop_flag.is_set():
@@ -1074,22 +1151,40 @@ class App:
                        "解析中" if engine == "ytdlp" else
                        ("连接中" if not is_bt(t.url) else "找种子")))
         cmd = self._build_cmd(t, outdir, engine)
-        try:
-            t.proc = subprocess.Popen(
-                cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                bufsize=0, creationflags=CREATE_NO_WINDOW)
-        except Exception as e:
-            self.msgq.put(("status", t.iid, "启动失败"))
-            self.msgq.put(("log", f"启动失败: {e}"))
-            return
+        for attempt in (0, 1):
+            # 第一次若确认是 Windows 证书吊销服务器离线,自动跳过校验重试一次。
+            # 只对 aria2 直链做,yt-dlp 走 Python/OpenSSL 没有这个毛病;
+            # 且只有真的看到 80092013 才降级,正常站点仍是严格校验。
+            if attempt == 1:
+                self._aria_no_cert = True
+                cmd = self._build_cmd(t, outdir, engine)
+                self.msgq.put(("status", t.iid, "连接中"))
+                self.msgq.put(("log", "Windows 证书吊销服务器离线,已跳过证书校验重试"))
+            try:
+                t.proc = subprocess.Popen(
+                    cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                    bufsize=0, creationflags=CREATE_NO_WINDOW,
+                    env=self._child_env())
+            except Exception as e:
+                self.msgq.put(("status", t.iid, "启动失败"))
+                self.msgq.put(("log", f"启动失败: {e}"))
+                return
 
-        for line in iter_output(t.proc):
-            if engine == "aria2":
-                self._parse_aria(t, line)
-            else:
-                self._parse_ytdlp(t, line)
+            revocation = False
+            for line in iter_output(t.proc):
+                if is_revocation_error(line):
+                    revocation = True
+                if engine == "aria2":
+                    self._parse_aria(t, line)
+                else:
+                    self._parse_ytdlp(t, line)
 
-        rc = t.proc.wait()
+            rc = t.proc.wait()
+            if (attempt == 0 and revocation and engine == "aria2"
+                    and not (t.stopped or self.stop_flag.is_set())):
+                continue
+            break
+
         if t.stopped or self.stop_flag.is_set():
             t.status = "已停止"
         elif rc == 0:
