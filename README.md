@@ -7,8 +7,8 @@
 [![License: 非商业](https://img.shields.io/badge/license-%E9%9D%9E%E5%95%86%E4%B8%9A-orange.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/platform-Windows-lightgrey.svg)](https://learn.microsoft.com/zh-cn/windows/)
-[![Version](https://img.shields.io/badge/version-v3.0.2-blue.svg)](CHANGELOG.md)
-[![Release](https://img.shields.io/badge/portable-v3.0.2-green.svg)](https://github.com/cncj999/Mistery-Downloader/releases/latest)
+[![Version](https://img.shields.io/badge/version-v3.0.3-blue.svg)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/portable-v3.0.3-green.svg)](https://github.com/cncj999/Mistery-Downloader/releases/latest)
 
 一个用 tkinter 写的、带完整任务队列和浏览器接管的图形化下载器。
 界面语言中文，双击即用；引擎全部是成熟的开源项目（见下方[致谢](#致谢--引用的开源项目)）。
@@ -47,6 +47,7 @@
 | 浏览器接管 | 扩展把当前页面的 Cookie、Referer、UA 一并交给下载器，登录后才能看的资源也能拿 |
 | 下载历史 | 只记录成功完成的下载；重复链接先询问（重下 / 跳过 / 全部取消） |
 | 定时任务 | 每天 / 工作日 / 周末固定时间自动执行 |
+| 在线更新 | 标题栏显示版本号，启动静默检查新版本，一键下载并切换到新版（设置与历史自动迁移） |
 | 其它 | 批量粘贴多链接、剪贴板自动监听、下载限速、无黑框静默启动 |
 
 ---
@@ -61,9 +62,9 @@
 
 ![状态栏自检](docs/screenshot-status.png)
 
-> 截图由 `build/gen_full_shot.py` 自动生成：程序在本进程内构造界面、关闭接管与剪贴板监听、
-> 把路径替换成假值后再按 DWM 可见边界精确截取，最后对路径输入框做块状马赛克，
-> 落盘后还会自检 PNG 元数据与打码区域是否残留字形。
+> 截图由 `build/gen_full_shot.py` 自动生成：程序在本进程内构造界面、关闭接管 / 剪贴板监听 /
+> 定时任务 / 自动检查更新，把路径替换成假值后再按 DWM 可见边界精确截取，
+> 最后对路径输入框做块状马赛克，落盘后还会自检 PNG 元数据与打码区域是否残留字形。
 
 ---
 
@@ -84,9 +85,10 @@ python ytdl_gui.py
 
 ### 方式二：便携版（普通用户）
 
-1. 下载解压 `Mistery下载器-便携版-v3.zip`
+1. 下载解压 `Mistery下载器-便携版-v3.0.3.zip`
 2. 双击 `Mistery下载器.exe`
 3. 免安装、免管理员、不写注册表、不改系统设置
+4. 以后有新版本时，标题栏【检查更新】会提示，点一下即可一键升级（设置与历史自动迁移）
 
 > Windows 第一次运行可能弹「已保护你的电脑」，点【更多信息】→【仍要运行】即可。
 
@@ -157,6 +159,7 @@ python build/zip_portable.py            # 压成 zip
 
 | 版本 | 日期 | 要点 |
 |:---|:---|:---|
+| **v3.0.3** | 2026-12-29 | 标题栏醒目版本号 + 在线检查更新与一键升级（解压到同级新目录、自动迁移配置与历史）；版本检查走免限流的 Release 跳转，启动静默检查可在界面关闭 |
 | **v3.0.2** | 2026-12-29 | 自动读取 Windows 系统代理覆盖失效的注入代理（修复 X / 流媒体 502）；aria2c 仅在确认 Schannel 证书吊销离线（80092013）时降级重试；签名直链按 `filename=` 提取真实文件名；新增主界面脱敏截图与生成脚本 |
 | **v3.0.1** | 2026-12-05 | 新增 `APP_VERSION` 版本常量与界面版本显示；`build/fetch_engines.py` 一键准备引擎；`使用说明.txt` 改由 `docs/使用说明.md` 自动生成；新增 `build/gen_readme_txt.py`；修复便携包缺失 yt-dlp 引擎导致状态栏 `yt-dlp ✗` |
 | **v3.0.0** | 2026-12-05 | 首个公开版本：多任务队列、双引擎、浏览器接管、下载历史与防重复、定时任务、PyInstaller onedir 打包、进程内启动器（任务栏图标归属本 exe） |
@@ -180,7 +183,7 @@ python build/zip_portable.py            # 压成 zip
 │   ├── gen_full_shot.py     # 生成主界面截图（自动脱敏 + 马赛克）
 │   ├── ytdlp_entry.py       # yt-dlp 引擎入口（供 PyInstaller 打包）
 │   └── assets/              # 图标、随包说明
-├── tests/                   # 离线自测（历史记录 / 歌单开关 / GUI 冒烟）
+├── tests/                   # 离线自测（历史记录 / 歌单开关 / GUI 冒烟 / 在线更新）
 ├── docs/                    # 详细使用说明与截图
 ├── CHANGELOG.md             # 更新日志
 ├── 启动下载器.bat / .vbs    # 双击启动（.vbs 无黑框）

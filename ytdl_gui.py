@@ -20,6 +20,7 @@ Mistery Downloader —— IDM 风格的 yt-dlp 图形界面
   [x] 定时任务(每天/工作日/周末固定时间自动跑)
   [x] 下载历史 + 重复链接询问(是=重下 / 否=跳过 / 取消=全停)
   [x] 只下当前曲;要整张歌单时单独勾选(与按作者归档彻底解耦)
+  [x] 在线检查更新 + 一键升级(解压到同级新目录,自动迁移设置)
 """
 
 import os
@@ -29,6 +30,7 @@ import json
 import time
 import queue
 import shutil
+import zipfile
 import datetime
 import threading
 import subprocess
@@ -37,7 +39,7 @@ from tkinter import ttk, filedialog, messagebox
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-APP_VERSION = "3.0.2"
+APP_VERSION = "3.0.3"
 APP_TITLE = "Mistery Downloader  ·  yt-dlp + aria2c 双引擎"
 PY = sys.executable
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
@@ -321,6 +323,232 @@ def system_proxy():
         return None
 
 
+# --------------------------------------------------------------- 在线更新
+UPDATE_API = ("https://api.github.com/repos/cncj999/Mistery-Downloader/"
+              "releases/latest")
+UPDATE_RELEASES = "https://github.com/cncj999/Mistery-Downloader/releases/latest"
+# 升级到新目录时带过去的用户数据,不要覆盖新包自带的默认文件
+USER_DATA_FILES = ("settings.json", "history.json", "schedule.json",
+                   "dht4.dat", "dht6.dat")
+
+
+def parse_ver(s):
+    """'v3.0.3' / '3.0.3' -> (3, 0, 3);无法解析返回 None"""
+    if not s:
+        return None
+    m = re.match(r"^\s*v?(\d+(?:\.\d+)*)(?!\d)", str(s))
+    if not m:
+        return None
+    try:
+        return tuple(int(x) for x in m.group(1).split("."))
+    except ValueError:
+        return None
+
+
+def is_newer(remote, local=APP_VERSION):
+    """remote 是否比本地版本新(支持位数不同,如 3.1 vs 3.0.3)"""
+    a, b = parse_ver(remote), parse_ver(local)
+    if not a or not b:
+        return False
+    n = max(len(a), len(b))
+    return a + (0,) * (n - len(a)) > b + (0,) * (n - len(b))
+
+
+def _update_opener(extra=None):
+    """更新请求专用的 urllib opener:显式使用系统代理,不写日志、不改全局环境。"""
+    import urllib.request
+    px = system_proxy()
+    # 系统代理为空时传 None,让 urllib 自行读取环境变量(非 Windows 场景)
+    hs = [urllib.request.ProxyHandler({"http": px, "https": px} if px else None)]
+    if extra:
+        hs.extend(extra)
+    return urllib.request.build_opener(*hs)
+
+
+def _release_info(tag):
+    """由 tag 拼出便携包直链(发版命名固定),避免依赖 API 的 assets 列表。"""
+    ver = ".".join(str(x) for x in parse_ver(tag))
+    base = "https://github.com/cncj999/Mistery-Downloader/releases"
+    return {
+        "version": ver,
+        "tag": tag,
+        "url": (base + "/download/" + tag + "/Mistery-Downloader-v"
+                + ver + "-portable.zip"),
+        "size": 0,
+        "page": base + "/tag/" + tag,
+    }
+
+
+def check_update(timeout=10):
+    """查询 GitHub 最新 Release,返回版本/附件信息 dict。
+
+    GitHub 未认证 API 在共享出口 IP 下经常 403(rate limit exceeded),
+    所以优先读 releases/latest 的 302 Location(几百字节、无 API 限额),
+    再回退 releases.atom,最后才尝试 API。
+    """
+    import urllib.request
+    import urllib.error
+    from urllib.parse import unquote
+
+    # 1) releases/latest 的 302 跳转,只读 Location 不下载整页 HTML
+    class _NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            return None
+
+    try:
+        req = urllib.request.Request(UPDATE_RELEASES, headers={"User-Agent": UA})
+        try:
+            with _update_opener([_NoRedirect()]).open(req, timeout=timeout) as r:
+                final = r.geturl()
+        except urllib.error.HTTPError as e:
+            if e.code not in (301, 302, 303, 307, 308):
+                raise
+            final = e.headers.get("Location") or ""
+        m = re.search(r"/releases/tag/([^/?#]+)", final)
+        tag = unquote(m.group(1)) if m else ""
+        if parse_ver(tag):
+            return _release_info(tag)
+    except Exception:
+        pass
+
+    # 2) Atom feed(同样不走 API 限额)
+    try:
+        req = urllib.request.Request(
+            "https://github.com/cncj999/Mistery-Downloader/releases.atom",
+            headers={"User-Agent": UA})
+        with _update_opener().open(req, timeout=timeout) as r:
+            atom = r.read(65536).decode("utf-8", "replace")
+        m = re.search(r"<id>tag:github\.com,2008:Repository/\d+/([^<]+)</id>", atom)
+        if m and parse_ver(m.group(1)):
+            return _release_info(unquote(m.group(1)))
+    except Exception:
+        pass
+
+    # 3) API 兜底(有 token 或限额未触发时可用)
+    req = urllib.request.Request(UPDATE_API, headers={
+        "User-Agent": UA,
+        "Accept": "application/vnd.github+json",
+    })
+    with _update_opener().open(req, timeout=timeout) as resp:
+        data = json.loads(resp.read().decode("utf-8", "replace"))
+    tag = data.get("tag_name") or ""
+    if not parse_ver(tag):
+        raise RuntimeError("无法解析版本号: " + tag)
+    assets = [a for a in (data.get("assets") or [])
+              if str(a.get("name", "")).lower().endswith(".zip")]
+    pick = next((a for a in assets if "portable" in a["name"].lower()), None)
+    if pick is None and assets:
+        pick = assets[0]
+    info = _release_info(tag)
+    if pick:
+        info["url"] = pick.get("browser_download_url", info["url"])
+        info["size"] = int(pick.get("size") or 0)
+    return info
+
+
+def _http_download(url, dest, timeout=180, chunk_cb=None):
+    """流式下载到 dest(先写 .part,完成后原子更名),支持进度回调。"""
+    import urllib.request
+    opener = _update_opener()
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    part = dest + ".part"
+    with opener.open(req, timeout=timeout) as resp, open(part, "wb") as f:
+        total = int(resp.headers.get("Content-Length") or 0)
+        done = 0
+        last = -1
+        while True:
+            b = resp.read(128 * 1024)
+            if not b:
+                break
+            f.write(b)
+            done += len(b)
+            if chunk_cb:
+                pct = int(done * 100 / total) if total else -1
+                if pct != last:
+                    last = pct
+                    chunk_cb(done, total)
+    os.replace(part, dest)
+    return dest
+
+
+def _safe_extract(zip_path, dest):
+    """安全解压:拒绝 zip slip 与坏包,返回解压出的顶层目录。"""
+    with zipfile.ZipFile(zip_path) as z:
+        if z.testzip() is not None:
+            raise RuntimeError("压缩包校验失败")
+        dest_abs = os.path.abspath(dest)
+        tops = set()
+        for m in z.infolist():
+            p = os.path.normpath(m.filename.replace("\\", "/")).lstrip("/")
+            if p.startswith("..") or os.path.isabs(p):
+                raise RuntimeError("压缩包包含非法路径")
+            full = os.path.abspath(os.path.join(dest_abs, p))
+            if os.path.commonpath([dest_abs, full]) != dest_abs:
+                raise RuntimeError("压缩包包含越界路径")
+            if p and p != ".":
+                tops.add(p.split(os.sep)[0])
+        z.extractall(dest)
+    return os.path.join(dest, next(iter(tops))) if len(tops) == 1 else dest
+
+
+def _find_new_exe(d):
+    """在新版本目录里找主程序 exe。"""
+    preferred = os.path.join(d, "Mistery下载器.exe")
+    if os.path.isfile(preferred):
+        return preferred
+    cands = [os.path.join(d, f) for f in os.listdir(d)
+             if f.lower().endswith(".exe") and "mistery" in f.lower()]
+    return cands[0] if cands else None
+
+
+def install_update(info, progress_cb=None):
+    """下载并解压到同级新目录,迁移用户数据,返回新主程序 exe 路径。
+
+    不覆盖正在运行的 exe:Windows 不允许且需要管理员权限。新目录 + 切换
+    零权限、可回滚,失败时旧版本原封不动。
+    """
+    ver = info.get("version") or ""
+    if not info.get("url") or not parse_ver(ver):
+        raise RuntimeError("新版本没有提供可用的便携包")
+    parent = os.path.dirname(APP_DIR)
+    if not _writable(parent):
+        raise RuntimeError("程序上级目录不可写,无法安装更新")
+    target = os.path.join(parent, "Mistery下载器-便携版-v" + ver)
+    tmp = os.path.join(parent, ".mistery_update_" + ver)
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.makedirs(tmp, exist_ok=True)
+    zip_path = os.path.join(tmp, "update.zip")
+    try:
+        _http_download(info["url"], zip_path, chunk_cb=progress_cb)
+        extracted = _safe_extract(zip_path, os.path.join(tmp, "x"))
+        if os.path.abspath(extracted) != os.path.abspath(target):
+            if os.path.exists(target):
+                shutil.rmtree(target, ignore_errors=True)
+            shutil.move(extracted, target)
+        for name in USER_DATA_FILES:
+            src = os.path.join(BASE_DIR, name)
+            dst = os.path.join(target, name)
+            if os.path.isfile(src) and not os.path.exists(dst):
+                try:
+                    shutil.copy2(src, dst)
+                except Exception:
+                    pass
+        exe = _find_new_exe(target)
+        if not exe:
+            raise RuntimeError("新版本目录中未找到主程序")
+        return exe
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def launch_new_exe(exe):
+    """启动新版本进程(与新版本同工作目录,脱离旧进程组)。"""
+    kw = {"cwd": os.path.dirname(exe), "close_fds": True}
+    if os.name == "nt":
+        kw["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    subprocess.Popen([exe], **kw)
+
+
 def is_revocation_error(line):
     """Windows Schannel 吊销服务器离线:CRYPT_E_REVOCATION_OFFLINE / 80092013。
 
@@ -551,6 +779,8 @@ class App:
         self._recent = {}        # url -> 时间戳,防扩展+剪贴板重复投递
         self._aria_no_cert = False  # Schannel 吊销离线时降级:后续任务不再每条都失败一遍
         self._proxy_logged = False
+        self._update_info = None     # 最近一次检查到的新版本信息
+        self._update_busy = False
         self._hist_lock = threading.Lock()  # 多线程完成后写 history.json
         self._server = None
         self._port = 0
@@ -563,6 +793,7 @@ class App:
         self.root.after(80, self._pump)
         self.root.after(900, self._watch_clip)
         self.root.after(1500, self._sched_tick)
+        self.root.after(1800, self._auto_check_update)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         if self.cfg.get("takeover"):
             self.root.after(300, lambda: self._toggle_takeover(True))
@@ -613,8 +844,13 @@ class App:
         head.pack(fill="x", padx=14, pady=(12, 6))
         tk.Label(head, text="Mistery Downloader", bg=BG, fg=TEXT,
                  font=FONT_T).pack(side="left")
-        tk.Label(head, text="  yt-dlp 引擎 · 音视频批量归档  v" + APP_VERSION,
+        tk.Label(head, text="  yt-dlp 引擎 · 音视频批量归档",
                  bg=BG, fg=MUTED, font=FONT).pack(side="left", pady=(6, 0))
+        tk.Label(head, text=" v" + APP_VERSION + " ", bg="#dbeafe",
+                 fg=ACCENT, font=FONT_B).pack(side="left", padx=(10, 0), pady=(5, 0))
+        self.btn_update = ttk.Button(head, text="检查更新", width=12,
+                                     command=self._on_update_click)
+        self.btn_update.pack(side="left", padx=(8, 0), pady=(2, 0))
         self.lbl_take = tk.Label(head, text="接管 关", bg=BG, fg=MUTED, font=FONT)
         self.lbl_take.pack(side="right", padx=(0, 14))
         eng = "yt-dlp {}   aria2c {}   ffmpeg {}".format(
@@ -724,6 +960,9 @@ class App:
                    ).pack(side="left", padx=(16, 0))
         ttk.Button(r4, text="安装扩展说明", command=self._show_ext_help
                    ).pack(side="left", padx=6)
+        self.var_autoupdate = tk.BooleanVar(value=True)
+        ttk.Checkbutton(r4, text="启动检查更新", variable=self.var_autoupdate
+                        ).pack(side="left", padx=(10, 0))
 
         # ===== 任务列表 =====
         card3 = ttk.Frame(self.root, style="Card.TFrame")
@@ -1690,6 +1929,7 @@ class App:
             "engine": self.var_engine.get(),
             "frag": self.var_frag.get(),
             "jobs_n": len(self.jobs),
+            "auto_update": bool(self.var_autoupdate.get()),
         }
         save_json(SETTINGS_FILE, self.cfg)
 
@@ -1710,6 +1950,8 @@ class App:
                 self.var_engine.set(c["engine"])
             if isinstance(c.get("frag"), int):
                 self.var_frag.set(c["frag"])
+            if isinstance(c.get("auto_update"), bool):
+                self.var_autoupdate.set(c["auto_update"])
             self.var_clip.set(c.get("clip", "关闭"))
         except Exception:
             pass
@@ -1726,12 +1968,136 @@ class App:
         self._stop_server()
         self.root.destroy()
 
+    # ------------------------------------------------------------ 在线更新
+    def _set_update_btn(self, text, accent=False):
+        self.btn_update.configure(
+            text=text, style="Accent.TButton" if accent else "TButton")
+
+    def _update_btn_found(self, info):
+        ver = info["version"]
+        if FROZEN:
+            self._set_update_btn("⬆ 更新到 v" + ver, True)
+        else:
+            self._set_update_btn("v" + ver + " 可用", True)
+
+    def _reset_update_btn(self):
+        if self._update_busy:
+            return
+        if self._update_info and is_newer(self._update_info["version"]):
+            self._update_btn_found(self._update_info)
+        else:
+            self._set_update_btn("检查更新")
+
+    def _auto_check_update(self):
+        """启动时静默检查一次;网络异常完全静默,不打扰用户。"""
+        if not self.var_autoupdate.get():
+            return
+
+        def _job():
+            try:
+                info = check_update(timeout=8)
+                if is_newer(info["version"]):
+                    self._update_info = info
+                    self.msgq.put(("update_found", info))
+            except Exception:
+                pass
+
+        threading.Thread(target=_job, daemon=True).start()
+
+    def _on_update_click(self):
+        """点更新按钮:已有新版本直接升级,否则先检查一次。"""
+        if self._update_busy:
+            return
+        info = self._update_info
+        if info and is_newer(info["version"]):
+            self._do_update(info)
+            return
+        self._update_busy = True
+        self._set_update_btn("检查中...")
+
+        def _job():
+            try:
+                self.msgq.put(("update_checked", check_update(timeout=12)))
+            except Exception as e:
+                self.msgq.put(("update_error", str(e)))
+
+        threading.Thread(target=_job, daemon=True).start()
+
+    def _do_update(self, info):
+        """下载新版便携包并切换到新目录(仅打包版自动切换)。"""
+        if not FROZEN:
+            import webbrowser
+            webbrowser.open(info["page"])
+            self._log("检测到新版本 v" + info["version"] + "，已打开 Release 页面")
+            self._update_busy = False
+            self._reset_update_btn()
+            return
+        self._update_busy = True
+        self._set_update_btn("下载 0%")
+        self._log("正在获取新版本 v" + info["version"] + " ...")
+
+        def _job():
+            try:
+                exe = install_update(
+                    info,
+                    progress_cb=lambda done, total: self.msgq.put(
+                        ("update_progress", done, total)))
+                self.msgq.put(("update_ready", exe))
+            except Exception as e:
+                self.msgq.put(("update_error", str(e)))
+
+        threading.Thread(target=_job, daemon=True).start()
+
+    def _handle_update_msg(self, msg):
+        kind = msg[0]
+        if kind == "update_found":
+            info = msg[1]
+            self._update_info = info
+            self._update_btn_found(info)
+            self._log("发现新版本 v" + info["version"] + "，点右上角按钮一键更新")
+        elif kind == "update_checked":
+            self._update_busy = False
+            info = msg[1]
+            self._update_info = info
+            if is_newer(info["version"]):
+                self._update_btn_found(info)
+                if FROZEN:
+                    self._log("发现新版本 v" + info["version"] + "，点右上角按钮一键更新")
+                else:
+                    self._log("发现新版本 v" + info["version"] + "，源码版请到 GitHub Release 下载")
+            else:
+                self._set_update_btn("已是最新")
+                self._log("当前已是最新版本 v" + APP_VERSION)
+                self.root.after(2500, self._reset_update_btn)
+        elif kind == "update_progress":
+            done, total = msg[1], msg[2]
+            pct = int(done * 100 / total) if total else -1
+            self._set_update_btn("下载 %d%%" % pct if pct >= 0 else "下载中...")
+        elif kind == "update_ready":
+            exe = msg[1]
+            self._set_update_btn("重启中...")
+            self._log("更新已就绪，正在启动新版本...")
+
+            def _switch():
+                launch_new_exe(exe)
+                self._on_close()
+
+            self.root.after(400, _switch)
+        elif kind == "update_error":
+            self._update_busy = False
+            self._set_update_btn("更新失败")
+            self._log("检查/安装更新失败: " + str(msg[1])[:120])
+            self.root.after(3000, self._reset_update_btn)
+
     # ------------------------------------------------------------ 消息泵
     def _pump(self):
         try:
             while True:
                 msg = self.msgq.get_nowait()
                 kind = msg[0]
+                if kind.startswith("update_"):
+                    self._handle_update_msg(msg)
+                    continue
                 if kind == "row":
                     self._refresh_row(msg[1])
                 elif kind == "status":

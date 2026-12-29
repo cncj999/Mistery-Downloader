@@ -137,15 +137,17 @@ def mosaic(img, box, block=MOSAIC_BLOCK):
 
 # --------------------------------------------------------------- 主流程
 def _short_circuits():
-    """掐掉三个会在启动后自动写本机信息的回调。
+    """掐掉所有会在启动后自动写本机信息或改变界面状态的回调。
 
     接管:会在标题栏和日志里写端口号;
     剪贴板:会把剪贴板里的链接写进日志;
-    定时任务:到点可能直接把队列跑起来。
-    截图要的是"干净的初始界面",这三个必须停掉。"""
+    定时任务:到点可能直接把队列跑起来;
+    自动检查更新:会联网并可能改变右上角按钮文字/写日志。
+    截图要的是"干净的初始界面",这些必须停掉。"""
     Y.App._toggle_takeover = lambda self, on: None
     Y.App._watch_clip = lambda self: None
     Y.App._sched_tick = lambda self: None
+    Y.App._auto_check_update = lambda self: None
 
 
 def main():
