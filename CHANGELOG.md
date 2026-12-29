@@ -15,6 +15,7 @@
 
 - **链接规范化 `normalize_url()`**：Edge / 浏览器翻译会给 B 站地址插入 `/zh-Hans/`、`/zh-CN/` 等语言段（如 `bilibili.com/zh-Hans/video/BV...`），yt-dlp 的 BiliBili 提取器匹配不上，退化成通用提取器把整个网页当成 `html` 媒体格式，最终报 `The extracted extension ('html') is unusual and will be skipped for safety reasons`。现在在任务创建、批次去重、历史 key 三处统一剥离语言前缀，链接仍能走正确的 B 站提取器。
 - **B 站风控提示**：遇到 `412 / 403 / geo-restricted` 等错误时，日志追加 Cookie 引导（「Cookie」下拉选 `edge` / `chrome`，先关闭浏览器；或勾选「浏览器接管」）。
+- **源码版一键更新**：源码版此前只调用 `webbrowser.open` 打开 Release 页面，在无控制台的 pythonw 环境下没有可见反馈；现改为与便携版相同的下载/校验/切换流程，新版本装到项目内的 `便携版/` 目录，不改动代码仓库。更新失败时会打印手动下载地址。
 
 ### 测试
 

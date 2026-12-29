@@ -510,10 +510,16 @@ def install_update(info, progress_cb=None):
     ver = info.get("version") or ""
     if not info.get("url") or not parse_ver(ver):
         raise RuntimeError("新版本没有提供可用的便携包")
-    parent = os.path.dirname(APP_DIR)
+    # 便携版装到同级目录;源码版装进项目内的 便携版/ 目录,不碰代码仓库
+    parent = (os.path.dirname(APP_DIR) if FROZEN
+              else os.path.join(APP_DIR, "便携版"))
+    if not _writable(parent):
+        parent = os.path.dirname(APP_DIR)
     if not _writable(parent):
         raise RuntimeError("程序上级目录不可写,无法安装更新")
     target = os.path.join(parent, "Mistery下载器-便携版-v" + ver)
+    if os.path.abspath(target) == os.path.abspath(APP_DIR):
+        raise RuntimeError("当前已在 " + ver + " 目录中运行")
     tmp = os.path.join(parent, ".mistery_update_" + ver)
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(tmp, exist_ok=True)
@@ -2005,11 +2011,7 @@ class App:
             text=text, style="Accent.TButton" if accent else "TButton")
 
     def _update_btn_found(self, info):
-        ver = info["version"]
-        if FROZEN:
-            self._set_update_btn("⬆ 更新到 v" + ver, True)
-        else:
-            self._set_update_btn("v" + ver + " 可用", True)
+        self._set_update_btn("⬆ 更新到 v" + info["version"], True)
 
     def _reset_update_btn(self):
         if self._update_busy:
@@ -2055,14 +2057,7 @@ class App:
         threading.Thread(target=_job, daemon=True).start()
 
     def _do_update(self, info):
-        """下载新版便携包并切换到新目录(仅打包版自动切换)。"""
-        if not FROZEN:
-            import webbrowser
-            webbrowser.open(info["page"])
-            self._log("检测到新版本 v" + info["version"] + "，已打开 Release 页面")
-            self._update_busy = False
-            self._reset_update_btn()
-            return
+        """下载新版便携包并切换到新目录(源码版同样支持,装到项目内 便携版/)。"""
         self._update_busy = True
         self._set_update_btn("下载 0%")
         self._log("正在获取新版本 v" + info["version"] + " ...")
@@ -2092,10 +2087,7 @@ class App:
             self._update_info = info
             if is_newer(info["version"]):
                 self._update_btn_found(info)
-                if FROZEN:
-                    self._log("发现新版本 v" + info["version"] + "，点右上角按钮一键更新")
-                else:
-                    self._log("发现新版本 v" + info["version"] + "，源码版请到 GitHub Release 下载")
+                self._log("发现新版本 v" + info["version"] + "，点右上角按钮一键更新")
             else:
                 self._set_update_btn("已是最新")
                 self._log("当前已是最新版本 v" + APP_VERSION)
@@ -2118,6 +2110,7 @@ class App:
             self._update_busy = False
             self._set_update_btn("更新失败")
             self._log("检查/安装更新失败: " + str(msg[1])[:120])
+            self._log("也可手动下载便携包: " + UPDATE_RELEASES)
             self.root.after(3000, self._reset_update_btn)
 
     # ------------------------------------------------------------ 消息泵
