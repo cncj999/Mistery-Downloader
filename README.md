@@ -7,8 +7,8 @@
 [![License: 非商业](https://img.shields.io/badge/license-%E9%9D%9E%E5%95%86%E4%B8%9A-orange.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/platform-Windows-lightgrey.svg)](https://learn.microsoft.com/zh-cn/windows/)
-[![Version](https://img.shields.io/badge/version-v3.0.1-blue.svg)](CHANGELOG.md)
-[![Release](https://img.shields.io/badge/portable-v3.0.1-green.svg)](https://github.com/cncj999/Mistery-Downloader/releases/latest)
+[![Version](https://img.shields.io/badge/version-v3.0.2-blue.svg)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/portable-v3.0.2-green.svg)](https://github.com/cncj999/Mistery-Downloader/releases/latest)
 
 一个用 tkinter 写的、带完整任务队列和浏览器接管的图形化下载器。
 界面语言中文，双击即用；引擎全部是成熟的开源项目（见下方[致谢](#致谢--引用的开源项目)）。
@@ -157,6 +157,7 @@ python build/zip_portable.py            # 压成 zip
 
 | 版本 | 日期 | 要点 |
 |:---|:---|:---|
+| **v3.0.2** | 2026-12-29 | 自动读取 Windows 系统代理覆盖失效的注入代理（修复 X / 流媒体 502）；aria2c 仅在确认 Schannel 证书吊销离线（80092013）时降级重试；签名直链按 `filename=` 提取真实文件名；新增主界面脱敏截图与生成脚本 |
 | **v3.0.1** | 2026-12-05 | 新增 `APP_VERSION` 版本常量与界面版本显示；`build/fetch_engines.py` 一键准备引擎；`使用说明.txt` 改由 `docs/使用说明.md` 自动生成；新增 `build/gen_readme_txt.py`；修复便携包缺失 yt-dlp 引擎导致状态栏 `yt-dlp ✗` |
 | **v3.0.0** | 2026-12-05 | 首个公开版本：多任务队列、双引擎、浏览器接管、下载历史与防重复、定时任务、PyInstaller onedir 打包、进程内启动器（任务栏图标归属本 exe） |
 

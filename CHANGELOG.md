@@ -7,7 +7,15 @@
 
 ---
 
-## 未发布
+## v3.0.2 — 2026-12-29
+
+修复「浏览器能打开、下载器却一直连不上」的问题，覆盖 X 视频与 GitHub Release 等带签名直链。
+
+### 修复
+
+- **自动使用 Windows 系统代理**。某些启动器会往进程注入临时 `HTTPS_PROXY`，端口经常失效（对 `api.x.com` 返回 `502 Bad Gateway`），而 yt-dlp / aria2c 只认环境变量、不认系统代理设置。新增 `system_proxy()` 读取 `Internet Settings`，由 `_child_env()` 在子进程里覆盖失效的环境代理，并在日志里提示一次。
+- **aria2c 证书吊销离线自动降级重试**。Windows Schannel 的 `CRYPT_E_REVOCATION_OFFLINE`（`80092013`）会让直链在 TLS 握手阶段直接失败，表现为「点了开始下载一点反应也没有」。现在仅在确认这个错误时才追加 `--check-certificate=false` 重试一次，同会话内沿用；正常站点仍保持严格证书校验。
+- **带签名直链的文件名**。GitHub Release / Azure Blob 的 URL 路径末尾常是 UUID，现在从 `response-content-disposition` / `rscd` 的 `filename=` 提取真实文件名，不再存成一串 UUID。
 
 ### 新增
 
