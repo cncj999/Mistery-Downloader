@@ -39,7 +39,7 @@ from tkinter import ttk, filedialog, messagebox
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-APP_VERSION = "3.0.4"
+APP_VERSION = "3.0.5"
 APP_TITLE = "Mistery Downloader  ·  yt-dlp + aria2c 双引擎"
 PY = sys.executable
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
@@ -321,6 +321,25 @@ def system_proxy():
         return server
     except Exception:
         return None
+
+
+# 国内站点直连更快,且能避开代理海外出口的风控(B 站对海外 IP 返回 412)
+DIRECT_HOSTS = (
+    "bilibili.com", "b23.tv", "douyin.com", "iesdouyin.com",
+    "iqiyi.com", "v.qq.com", "youku.com", "mgtv.com", "acfun.cn",
+    "music.163.com", "kugou.com", "weibo.com", "xiaohongshu.com",
+    "zhihu.com", "cctv.com", "ximalaya.com",
+)
+
+
+def use_direct(url):
+    """该链接是否优先直连(不走系统代理)。"""
+    from urllib.parse import urlparse
+    try:
+        host = (urlparse(url or "").hostname or "").lower()
+    except Exception:
+        return False
+    return any(host == h or host.endswith("." + h) for h in DIRECT_HOSTS)
 
 
 # --------------------------------------------------------------- 在线更新
@@ -1132,7 +1151,7 @@ class App:
             return "ytdlp"
         return "aria2" if ARIA2 else "ytdlp"
 
-    def _cmd_ytdlp(self, t, outdir):
+    def _cmd_ytdlp(self, t, outdir, direct=False):
         # 三种调用方式:便携版 engine/yt-dlp.exe → 源码运行的 python -m yt_dlp
         # → 打包后自身带 --ytdlp 兜底
         if YTDLP_BIN:
@@ -1141,7 +1160,7 @@ class App:
             head = [sys.executable, "--ytdlp"]
         else:
             head = [PY, "-m", "yt_dlp"]
-        cmd = head + [
+        cmd = head + (["--proxy", ""] if direct else []) + [
                "--newline", "--no-colors", "--no-warnings", "--ignore-errors",
                # --print 会隐含 --quiet 把进度一起压掉,必须显式 --progress 找回来
                "--no-simulate", "--progress",
@@ -1188,7 +1207,7 @@ class App:
         cmd += ["-o", tmpl, "--", t.url]
         return cmd
 
-    def _cmd_aria2(self, t, outdir):
+    def _cmd_aria2(self, t, outdir, skip_cert=False):
         """aria2c:多连接分段下载 + BT/磁力,IDM 那套加速的真正来源"""
         url = t.url
         bt = is_bt(url)
@@ -1197,7 +1216,7 @@ class App:
                # 不带浏览器 UA 会被很多站点直接 403(IDM 靠的就是伪装 UA)
                "--user-agent", (t.ua or UA),
                # Windows Schannel 吊销服务器离线时全局降级一次(只在确认过该错误后)
-               *((["--check-certificate=false"]) if self._aria_no_cert else []),
+               *((["--check-certificate=false"]) if (self._aria_no_cert or skip_cert) else []),
                "--enable-color=false",
                "--max-tries=5", "--retry-wait=2",
                "--console-log-level=warn",
@@ -1233,9 +1252,10 @@ class App:
         cmd.append(url)
         return cmd
 
-    def _build_cmd(self, t, outdir, engine=None):
+    def _build_cmd(self, t, outdir, engine=None, direct=False, skip_cert=False):
         engine = engine or self._pick_engine(t.url)
-        return self._cmd_aria2(t, outdir) if engine == "aria2" else self._cmd_ytdlp(t, outdir)
+        return (self._cmd_aria2(t, outdir, skip_cert=skip_cert)
+                if engine == "aria2" else self._cmd_ytdlp(t, outdir, direct=direct))
 
     def _outdir(self):
         d = self.var_dir.get().strip() or os.path.join(
@@ -1393,16 +1413,26 @@ class App:
         except Exception:
             pass
 
-    def _child_env(self):
-        """给 yt-dlp / aria2c 子进程用的环境:系统代理可用时覆盖失效的注入代理。"""
+    def _child_env(self, direct=False):
+        """给 yt-dlp / aria2c 子进程用的环境。
+
+        direct=True:清空所有代理变量,让国内站点直连,避开海外出口风控;
+        否则:系统代理可用时覆盖失效的注入代理(不打印端口,避免泄露本机信息)。
+        """
         env = os.environ.copy()
+        proxy_keys = ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy",
+                      "ALL_PROXY", "all_proxy")
+        if direct:
+            for k in proxy_keys:
+                env.pop(k, None)
+            return env
         px = system_proxy()
         if px and env.get("HTTPS_PROXY") != px:
-            for k in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
+            for k in proxy_keys:
                 env[k] = px
             if not self._proxy_logged:
                 self._proxy_logged = True
-                self.msgq.put(("log", "使用系统代理 " + px + "（已忽略失效的环境代理）"))
+                self.msgq.put(("log", "使用系统代理（已忽略失效的环境代理）"))
         return env
 
     def _run_one(self, t, outdir):
@@ -1422,40 +1452,51 @@ class App:
         self.msgq.put(("status", t.iid,
                        "解析中" if engine == "ytdlp" else
                        ("连接中" if not is_bt(t.url) else "找种子")))
-        cmd = self._build_cmd(t, outdir, engine)
-        for attempt in (0, 1):
-            # 第一次若确认是 Windows 证书吊销服务器离线,自动跳过校验重试一次。
-            # 只对 aria2 直链做,yt-dlp 走 Python/OpenSSL 没有这个毛病;
-            # 且只有真的看到 80092013 才降级,正常站点仍是严格校验。
-            if attempt == 1:
-                self._aria_no_cert = True
-                cmd = self._build_cmd(t, outdir, engine)
-                self.msgq.put(("status", t.iid, "连接中"))
-                self.msgq.put(("log", "Windows 证书吊销服务器离线,已跳过证书校验重试"))
-            try:
-                t.proc = subprocess.Popen(
-                    cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                    bufsize=0, creationflags=CREATE_NO_WINDOW,
-                    env=self._child_env())
-            except Exception as e:
-                self.msgq.put(("status", t.iid, "启动失败"))
-                self.msgq.put(("log", f"启动失败: {e}"))
-                return
+        # 代理路线:国内站点优先直连(避开 B 站海外出口 412),其余走系统代理;
+        # 首条路线失败时自动换另一条重试,网络环境变化也能自愈。
+        routes = [True, False] if use_direct(t.url) else [False, True]
+        for ri, direct in enumerate(routes):
+            if ri:
+                t.done = t.total = t.base = t.tot_base = 0
+                self.msgq.put(("row", t.iid))
+                self.msgq.put(("log", "换用" + ("直连" if direct else "系统代理") + "重试"))
+            # 只有真的看到 Windows 证书吊销离线(80092013)才降级跳过校验,
+            # 且仅对 aria2 直链生效,正常站点仍严格校验。
+            for attempt in (0, 1):
+                cmd = self._build_cmd(t, outdir, engine, direct=direct,
+                                      skip_cert=self._aria_no_cert)
+                if ri or attempt:
+                    self.msgq.put(("status", t.iid,
+                                   "连接中" if engine == "aria2" else "解析中"))
+                try:
+                    t.proc = subprocess.Popen(
+                        cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                        bufsize=0, creationflags=CREATE_NO_WINDOW,
+                        env=self._child_env(direct))
+                except Exception as e:
+                    self.msgq.put(("status", t.iid, "启动失败"))
+                    self.msgq.put(("log", f"启动失败: {e}"))
+                    return
 
-            revocation = False
-            for line in iter_output(t.proc):
-                if is_revocation_error(line):
-                    revocation = True
-                if engine == "aria2":
-                    self._parse_aria(t, line)
-                else:
-                    self._parse_ytdlp(t, line)
+                revocation = False
+                for line in iter_output(t.proc):
+                    if is_revocation_error(line):
+                        revocation = True
+                    if engine == "aria2":
+                        self._parse_aria(t, line)
+                    else:
+                        self._parse_ytdlp(t, line)
 
-            rc = t.proc.wait()
-            if (attempt == 0 and revocation and engine == "aria2"
-                    and not (t.stopped or self.stop_flag.is_set())):
-                continue
-            break
+                rc = t.proc.wait()
+                if (attempt == 0 and revocation and engine == "aria2"
+                        and not self._aria_no_cert
+                        and not (t.stopped or self.stop_flag.is_set())):
+                    self._aria_no_cert = True
+                    self.msgq.put(("log", "Windows 证书吊销服务器离线,已跳过证书校验重试"))
+                    continue
+                break
+            if rc == 0 or t.stopped or self.stop_flag.is_set():
+                break
 
         if t.stopped or self.stop_flag.is_set():
             t.status = "已停止"
