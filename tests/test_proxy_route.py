@@ -62,6 +62,18 @@ finally:
         else:
             os.environ[k] = v
 
+# 代理存活探测:无效地址/关闭端口均为 False,本地监听端口为 True
+import socket
+assert not Y.proxy_alive(None)
+assert not Y.proxy_alive("http://127.0.0.1:1", timeout=0.3)
+srv = socket.socket()
+srv.bind(("127.0.0.1", 0))
+srv.listen(1)
+try:
+    assert Y.proxy_alive("http://127.0.0.1:%d" % srv.getsockname()[1], timeout=0.5)
+finally:
+    srv.close()
+
 # 命令构造:直连带 --proxy "";证书降级带 --check-certificate=false
 t = Y.Task("t1", "https://www.bilibili.com/video/BV16d13zYE83/")
 cmd_direct = app._build_cmd(t, "/tmp", "ytdlp", direct=True)

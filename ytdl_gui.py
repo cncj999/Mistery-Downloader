@@ -39,7 +39,7 @@ from tkinter import ttk, filedialog, messagebox
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-APP_VERSION = "3.0.5"
+APP_VERSION = "3.0.6"
 APP_TITLE = "Mistery Downloader  ·  yt-dlp + aria2c 双引擎"
 PY = sys.executable
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
@@ -330,6 +330,31 @@ DIRECT_HOSTS = (
     "music.163.com", "kugou.com", "weibo.com", "xiaohongshu.com",
     "zhihu.com", "cctv.com", "ximalaya.com",
 )
+
+
+def detect_js_runtime():
+    """yt-dlp 解析 YouTube 等站点的 JS challenge 需要本地 JS 运行时。"""
+    for name in ("node", "deno", "bun", "quickjs"):
+        if shutil.which(name):
+            return ["--js-runtimes", name]
+    return []
+
+
+JS_RUNTIME_ARG = detect_js_runtime()
+
+
+def proxy_alive(px, timeout=1.5):
+    """快速探测本地代理端口是否在监听(只连本地 socket,不联网、不写日志)。"""
+    import socket
+    from urllib.parse import urlparse
+    try:
+        u = urlparse(px or "")
+        if not u.hostname or not u.port:
+            return False
+        with socket.create_connection((u.hostname, u.port), timeout=timeout):
+            return True
+    except Exception:
+        return False
 
 
 def use_direct(url):
@@ -1034,9 +1059,19 @@ class App:
             self.tree.column(c, width=w, anchor=anchor,
                              stretch=(c == "title"))
         vs = ttk.Scrollbar(inner3, orient="vertical", command=self.tree.yview)
-        self.tree.configure(yscrollcommand=vs.set)
-        self.tree.pack(side="left", fill="both", expand=True)
+        self.hs = ttk.Scrollbar(inner3, orient="horizontal", command=self.tree.xview)
+        self.tree.configure(yscrollcommand=vs.set,
+                            xscrollcommand=self._update_hscroll)
+        # 列分隔线可拖动调节(ttk.Treeview 默认不响应拖拽)
+        self._col_drag = None
+        for seq, fn in (("<ButtonPress-1>", self._col_press),
+                        ("<B1-Motion>", self._col_motion),
+                        ("<ButtonRelease-1>", self._col_release),
+                        ("<Motion>", self._col_hover)):
+            self.tree.bind(seq, fn, add="+")
+        self._apply_col_widths()
         vs.pack(side="right", fill="y")
+        self.tree.pack(side="left", fill="both", expand=True)
 
         # ===== 底部操作区(先固定在底部,保证窗口再小也不会被裁) =====
         card4 = ttk.Frame(self.root, style="Card.TFrame")
@@ -1160,7 +1195,8 @@ class App:
             head = [sys.executable, "--ytdlp"]
         else:
             head = [PY, "-m", "yt_dlp"]
-        cmd = head + (["--proxy", ""] if direct else []) + [
+        cmd = (head + (["--proxy", ""] if direct else [])
+               + JS_RUNTIME_ARG + [
                "--newline", "--no-colors", "--no-warnings", "--ignore-errors",
                # --print 会隐含 --quiet 把进度一起压掉,必须显式 --progress 找回来
                "--no-simulate", "--progress",
@@ -1181,7 +1217,7 @@ class App:
                "--progress-template", "postprocess:P|%(progress.status)s",
                # 默认只下当前这一曲;只有显式勾了"下载整个歌单"才展开整页
                "--yes-playlist" if self.var_playlist.get() else "--no-playlist",
-               ]
+               ])
         if FFMPEG_DIR:
             cmd += ["--ffmpeg-location", FFMPEG_DIR]
         if self.var_limit.get() != "不限":
@@ -1427,12 +1463,20 @@ class App:
                 env.pop(k, None)
             return env
         px = system_proxy()
-        if px and env.get("HTTPS_PROXY") != px:
+        # 系统代理端口可能已关闭(代理软件重启/换端口),快速探测后再决定;
+        # 不通则回退到环境代理,两者都不通则清空代理,避免子进程卡死在失效端口。
+        if not proxy_alive(px):
+            env_px = (env.get("HTTPS_PROXY") or env.get("https_proxy") or "")
+            px = env_px if proxy_alive(env_px) else None
+        if px:
             for k in proxy_keys:
                 env[k] = px
             if not self._proxy_logged:
                 self._proxy_logged = True
-                self.msgq.put(("log", "使用系统代理（已忽略失效的环境代理）"))
+                self.msgq.put(("log", "使用可用代理（已忽略失效代理设置）"))
+        else:
+            for k in proxy_keys:
+                env.pop(k, None)
         return env
 
     def _run_one(self, t, outdir):
@@ -1571,6 +1615,12 @@ class App:
                     k in line for k in ("412", "403", "unusual", "geo-restricted", "deleted")):
                 self.msgq.put(("log", "提示: B 站触发风控或需登录，请在「Cookie」下拉选 edge / chrome"
                                       "（先关闭浏览器），或勾选「浏览器接管」后重试"))
+            if "youtube" in t.url.lower() or "youtu.be" in t.url.lower():
+                if "sign in to confirm" in line.lower() or "bot" in line.lower():
+                    self.msgq.put(("log", "提示: YouTube 要求登录验证，请用浏览器扩展投递链接（自动带 Cookie）"
+                                          "，或完全关闭浏览器后在「Cookie」下拉选 edge / chrome 重试"))
+                elif "unavailable" in line.lower():
+                    self.msgq.put(("log", "提示: 视频可能已删除/设为私密/地区限制，可先在浏览器打开确认"))
 
     def _parse_aria(self, t, line):
         # 完成结果表: gid |OK  |avg speed|path
@@ -1996,6 +2046,53 @@ class App:
         reload()
 
     # ------------------------------------------------------------ 配置持久化
+    TREE_COLS = ("title", "size", "prog", "speed", "eta", "status")
+
+    def _update_hscroll(self, lo, hi):
+        """列总宽超出窗口时才显示横向滚动条,默认不占界面空间。"""
+        if float(hi) < 1.0:
+            if not self.hs.winfo_ismapped():
+                self.hs.pack(side="bottom", fill="x")
+        elif self.hs.winfo_ismapped():
+            self.hs.pack_forget()
+
+    def _apply_col_widths(self):
+        widths = self.cfg.get("col_widths") or {}
+        if not isinstance(widths, dict):
+            return
+        for c in self.TREE_COLS:
+            w = widths.get(c)
+            if isinstance(w, int) and 40 <= w <= 2000:
+                self.tree.column(c, width=w, stretch=False)
+
+    def _col_press(self, e):
+        if self.tree.identify_region(e.x, e.y) != "separator":
+            return
+        col = self.tree.identify_column(e.x)
+        if col in ("", "#0"):
+            return
+        self._col_drag = (col, e.x, self.tree.column(col, "width"))
+
+    def _col_motion(self, e):
+        if self._col_drag:
+            col, x0, w0 = self._col_drag
+            self.tree.column(col, width=max(40, w0 + e.x - x0), stretch=False)
+        else:
+            self._col_hover(e)
+
+    def _col_release(self, e):
+        if not self._col_drag:
+            return
+        self._col_drag = None
+        self._save_cfg()
+
+    def _col_hover(self, e):
+        if self._col_drag:
+            return
+        self.tree.configure(cursor=(
+            "sb_h_double_arrow" if self.tree.identify_region(e.x, e.y) == "separator"
+            else ""))
+
     def _save_cfg(self):
         self.cfg = {
             "clip": self.var_clip.get(),
@@ -2009,6 +2106,9 @@ class App:
             "jobs_n": len(self.jobs),
             "auto_update": bool(self.var_autoupdate.get()),
         }
+        if hasattr(self, "tree"):
+            self.cfg["col_widths"] = {
+                c: int(self.tree.column(c, "width")) for c in self.TREE_COLS}
         save_json(SETTINGS_FILE, self.cfg)
 
     def _restore_cfg(self):

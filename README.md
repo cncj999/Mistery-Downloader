@@ -7,8 +7,8 @@
 [![License: 非商业](https://img.shields.io/badge/license-%E9%9D%9E%E5%95%86%E4%B8%9A-orange.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/platform-Windows-lightgrey.svg)](https://learn.microsoft.com/zh-cn/windows/)
-[![Version](https://img.shields.io/badge/version-v3.0.5-blue.svg)](CHANGELOG.md)
-[![Release](https://img.shields.io/badge/portable-v3.0.5-green.svg)](https://github.com/cncj999/Mistery-Downloader/releases/latest)
+[![Version](https://img.shields.io/badge/version-v3.0.6-blue.svg)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/portable-v3.0.6-green.svg)](https://github.com/cncj999/Mistery-Downloader/releases/latest)
 
 一个用 tkinter 写的、带完整任务队列和浏览器接管的图形化下载器。
 界面语言中文，双击即用；引擎全部是成熟的开源项目（见下方[致谢](#致谢--引用的开源项目)）。
@@ -85,7 +85,7 @@ python ytdl_gui.py
 
 ### 方式二：便携版（普通用户）
 
-1. 下载解压 `Mistery下载器-便携版-v3.0.5.zip`
+1. 下载解压 `Mistery下载器-便携版-v3.0.6.zip`
 2. 双击 `Mistery下载器.exe`
 3. 免安装、免管理员、不写注册表、不改系统设置
 4. 以后有新版本时，标题栏【检查更新】会提示，点一下即可一键升级（设置与历史自动迁移）
@@ -159,6 +159,7 @@ python build/zip_portable.py            # 压成 zip
 
 | 版本 | 日期 | 要点 |
 |:---|:---|:---|
+| **v3.0.6** | 2027-01-02 | 任务表列宽可拖动调节并持久化；yt-dlp 升级至 2026.12.12、自动启用本地 JS 运行时；代理端口健康探测与失效回退；YouTube 风控引导 |
 | **v3.0.5** | 2026-12-29 | 按站点智能选择代理路由：B 站等国内站点默认直连，避开海外出口 412 风控；首条路线失败自动切换另一条重试；代理日志不再打印本机端口 |
 | **v3.0.4** | 2026-12-29 | 自动剥离浏览器翻译给 B 站链接加的 `/zh-Hans/` 等语言前缀，修复「html 扩展名被跳过」报错；B 站风控时给出 Cookie 提示 |
 | **v3.0.3** | 2026-12-29 | 标题栏醒目版本号 + 在线检查更新与一键升级（解压到同级新目录、自动迁移配置与历史）；版本检查走免限流的 Release 跳转，启动静默检查可在界面关闭 |

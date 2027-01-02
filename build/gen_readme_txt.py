@@ -197,7 +197,7 @@ def _app_version():
                 return m.group(1)
     except (IOError, OSError):
         pass
-    return "3.0.5"
+    return "3.0.6"
 
 
 if __name__ == "__main__":

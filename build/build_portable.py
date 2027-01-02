@@ -25,10 +25,10 @@ def run(args, desc):
         sys.exit("打包失败: %s" % desc)
 
 
-def sync_dir(src, dst):
+def sync_dir(src, dst, ignore=None):
     """覆盖式同步目录:不删旧目录,避免文件被占用/沙箱拦截删除时整个打包失败"""
     if os.path.isdir(src):
-        shutil.copytree(src, dst, dirs_exist_ok=True)
+        shutil.copytree(src, dst, dirs_exist_ok=True, ignore=ignore)
 
 
 def assemble():
@@ -55,7 +55,9 @@ def assemble():
     if not os.path.isdir(ytdlp_src):
         ytdlp_src = os.path.join(BUILD, "engine", "ytdlp")
         print("  (dist2/yt-dlp 不存在,改用 %s)" % ytdlp_src)
-    sync_dir(ytdlp_src, os.path.join(port, "engine", "ytdlp"))
+    # 旧版 onedir 运行库(_internal)不再需要,单文件 yt-dlp.exe 自带全部依赖
+    sync_dir(ytdlp_src, os.path.join(port, "engine", "ytdlp"),
+             ignore=shutil.ignore_patterns("_internal", "yt-dlp-old.exe"))
     if not os.path.isfile(os.path.join(port, "engine", "ytdlp", "yt-dlp.exe")):
         sys.exit("缺少 yt-dlp 引擎,请先跑 build/fetch_engines.py")
 

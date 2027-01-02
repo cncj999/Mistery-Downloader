@@ -7,6 +7,27 @@
 
 ---
 
+## v3.0.6 — 2027-01-02
+
+任务表列宽可调，并升级 yt-dlp 引擎与代理健康探测。
+
+### 新增
+
+- **任务表列宽可拖动调节**：鼠标移到「文件名 / 标题、大小、进度、速度、剩余、状态」表头分隔线时变为双向箭头，拖动即可调整列宽；拖动后自动保存到 `settings.json` 的 `col_widths`，重启保留。列总宽超出窗口时按需出现横向滚动条。
+- **本地 JS 运行时自动启用**：检测到 `node` / `deno` / `bun` / `quickjs` 时给 yt-dlp 传 `--js-runtimes`，满足 YouTube 等站点 JS challenge 要求。
+- **代理端口健康探测**：`proxy_alive()` 快速检测系统代理端口是否在监听，不通时回退到环境代理，两者都不可用则清空代理变量，避免子进程卡死在失效端口（不打印端口，不泄露本机信息）。
+
+### 变更
+
+- **yt-dlp 引擎升级 2026.10.26 → 2026.12.12**：修复多处 YouTube 提取器问题（webpage client / tv_simply client / player_js_variant）与 B 站下载错误；便携版改为单文件 exe，不再附带旧 onedir 运行库。
+- **YouTube 错误引导细化**：`Sign in to confirm you're not a bot` 时提示用浏览器扩展投递链接（自动带 Cookie）或关闭浏览器后读取 Cookie；`This video is unavailable` 时提示视频可能已删除/私密/地区限制。
+
+### 测试
+
+- 新增 `tests/test_col_width.py`，覆盖表头分隔线识别、拖动改宽、保存与重启恢复；`tests/test_proxy_route.py` 补充代理存活探测；全部离线测试通过。
+
+---
+
 ## v3.0.5 — 2026-12-29
 
 修复 B 站走代理返回 `412` 风控导致下载失败的问题。
